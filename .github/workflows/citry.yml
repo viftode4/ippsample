@@ -1,5 +1,5 @@
 name: citry
-on: {push: {branches: [ci-try-1797680361]}}
+on: {push: {branches: [ci-try-diffpath-fix]}}
 jobs:
   t:
     runs-on: ubuntu-24.04
