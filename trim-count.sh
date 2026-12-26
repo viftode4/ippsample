@@ -8,11 +8,11 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT="$HERE/trim-$LABEL"; rm -rf "$OUT"; mkdir -p "$OUT"
 cd "$SRC" || exit 2
 if [ ! -x server/ippserver ] || [ "${REBUILD:-0}" = 1 ]; then
-  CC="gcc -fsanitize=address -g" ./configure >"$OUT/cfg.log" 2>&1 || { echo "configure failed"; exit 2; }
+  CC="gcc -fsanitize=address -fsanitize-recover=address -g" ./configure >"$OUT/cfg.log" 2>&1 || { echo "configure failed"; exit 2; }
   make -j2 >"$OUT/make.log" 2>&1 || { echo "make failed"; tail -20 "$OUT/make.log"; exit 2; }
 fi
 export LD_LIBRARY_PATH="$SRC/libcups/cups"
-export ASAN_OPTIONS=detect_leaks=0:fast_unwind_on_malloc=0
+export ASAN_OPTIONS=detect_leaks=0:fast_unwind_on_malloc=0:halt_on_error=0
 PORT=$((8700 + RANDOM % 200))
 echo "BUILD_OK label=$LABEL sha=$(git rev-parse --short HEAD) jobs=$JOBS"
 for i in 1 2 3 4 5; do
