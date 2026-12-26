@@ -1,0 +1,41 @@
+name: dispatch-count
+on:
+  push:
+    branches: [dispatch-count-check]
+  workflow_dispatch:
+jobs:
+  count:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install deps
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libavahi-client-dev libavahi-common-dev libssl-dev libpam0g-dev zlib1g-dev python3 >/dev/null
+      - name: Clone master (51637a8) and fix PR 320 (872a1e8)
+        run: |
+          git clone -q https://github.com/istopwg/ippsample.git src-master
+          git -C src-master checkout -q 51637a8
+          git clone -q https://github.com/istopwg/ippsample.git src-fix
+          git -C src-fix fetch -q origin pull/320/head:pr320
+          git -C src-fix checkout -q pr320
+      - name: Count on master
+        run: |
+          git -C src-master submodule update --init --recursive >/dev/null 2>&1 || true
+          bash dispatch-count.sh src-master master 2>&1 | tee master-summary.txt
+      - name: Count on fix
+        run: |
+          git -C src-fix submodule update --init --recursive >/dev/null 2>&1 || true
+          bash dispatch-count.sh src-fix fix 2>&1 | tee fix-summary.txt
+      - name: Summary
+        if: always()
+        run: |
+          cat master-summary.txt fix-summary.txt 2>/dev/null | grep RUN || true
+          tar czf out.tgz ippsample-319 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dispatch-count
+          path: |
+            ./*-summary.txt
+            ./out-*/server*.log
+            ./out-*/client*.log
