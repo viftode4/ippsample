@@ -1,0 +1,38 @@
+name: trim-count-cand
+on:
+  push:
+    branches: [trim-count-cand]
+  workflow_dispatch:
+jobs:
+  count:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install deps
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libavahi-client-dev libavahi-common-dev libssl-dev libpam0g-dev zlib1g-dev python3 >/dev/null
+      - name: Clone master (51637a8) and apply candidate on print-job path
+        run: |
+          git clone -q https://github.com/istopwg/ippsample.git src-master
+          git -C src-master checkout -q 51637a8
+          git -C src-master submodule update --init --recursive >/dev/null 2>&1
+          git clone -q https://github.com/istopwg/ippsample.git src-cand
+          git -C src-cand checkout -q 51637a8
+          git -C src-cand submodule update --init --recursive >/dev/null 2>&1
+          git -C src-cand apply "$GITHUB_WORKSPACE/cand/pr320-printjob-lock.diff"
+          git -C src-cand diff --stat
+      - name: Trim count on master
+        run: bash trim-count.sh src-master master 400 2>&1 | tee master-trim.txt
+      - name: Trim count on candidate
+        run: bash trim-count.sh src-cand cand 400 2>&1 | tee cand-trim.txt
+      - name: Summary
+        if: always()
+        run: cat master-trim.txt cand-trim.txt 2>/dev/null | grep "RUN\|BUILD\|failed\|files changed" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trim-count-cand
+          path: |
+            ./*-trim.txt
+            ./trim-*/server*.log
+            ./trim-*/client*.log

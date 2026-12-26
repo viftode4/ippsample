@@ -1,0 +1,35 @@
+diff --git a/server/ipp.c b/server/ipp.c
+index 21dc7dc..4e57594 100644
+--- a/server/ipp.c
++++ b/server/ipp.c
+@@ -6001,8 +6001,6 @@ ipp_print_job(server_client_t *client)	/* I - Client */
+   * Process the job, if possible...
+   */
+ 
+-  serverCheckJobs(client->printer);
+-
+  /*
+   * Return the job info...
+   */
+@@ -6016,9 +6014,21 @@ ipp_print_job(server_client_t *client)	/* I - Client */
+   cupsArrayAdd(ra, "job-state-reasons");
+   cupsArrayAdd(ra, "job-uri");
+ 
++  /*
++   * Hold the printer read lock so the job cannot be trimmed from history
++   * (printer write lock in serverProcessJob) while its attributes are read.
++   */
++  cupsRWLockRead(&(client->printer->rwlock));
+   copy_job_attributes(client, job, ra, NULL);
++  cupsRWUnlock(&(client->printer->rwlock));
+   cupsArrayDelete(ra);
+ 
++ /*
++  * Process the job, if possible...
++  */
++
++  serverCheckJobs(client->printer);
++
+  /*
+   * Process any pending subscriptions...
+   */
