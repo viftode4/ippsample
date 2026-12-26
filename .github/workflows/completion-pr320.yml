@@ -1,0 +1,38 @@
+name: completion-pr320
+on:
+  push:
+    branches: [completion-pr320]
+  workflow_dispatch:
+jobs:
+  completion:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install deps
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libavahi-client-dev libavahi-common-dev libssl-dev libpam0g-dev zlib1g-dev python3 >/dev/null
+      - name: Clone master (51637a8) and build master and PR 320 claim arms
+        run: |
+          git clone -q https://github.com/istopwg/ippsample.git src-master
+          git -C src-master checkout -q 51637a8
+          git -C src-master submodule update --init --recursive >/dev/null 2>&1
+          git clone -q https://github.com/istopwg/ippsample.git src-cand
+          git -C src-cand checkout -q 51637a8
+          git -C src-cand submodule update --init --recursive >/dev/null 2>&1
+          git -C src-cand apply "$GITHUB_WORKSPACE/cand/pr320-claim.diff"
+          git -C src-cand diff --stat
+      - name: Completion on master
+        run: bash completion.sh src-master master 120 2>&1 | tee master-completion.txt
+      - name: Completion on PR 320 claim
+        run: bash completion.sh src-cand pr320 120 2>&1 | tee pr320-completion.txt
+      - name: Summary
+        if: always()
+        run: cat master-completion.txt pr320-completion.txt 2>/dev/null | grep "RUN\|BUILD\|failed\|files changed" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: completion-pr320
+          path: |
+            ./*-completion.txt
+            ./completion-*/server*.log
+            ./completion-*/client*.log

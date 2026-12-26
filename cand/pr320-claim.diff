@@ -1,8 +1,6 @@
-diff --git a/server/job.c b/server/job.c
-index 205457da..ae64533c 100644
---- a/server/job.c
-+++ b/server/job.c
-@@ -105,6 +105,18 @@ serverCheckJobs(server_printer_t *printer)	/* I - Printer */
+--- a/server/job.c	2026-12-20 02:57:05.930072099 +0000
++++ b/server/job.c	2026-12-20 02:57:20.091919240 +0000
+@@ -105,6 +105,18 @@
      {
        serverLogPrinter(SERVER_LOGLEVEL_DEBUG, printer, "Starting job %d.", job->id);
  
@@ -21,7 +19,7 @@ index 205457da..ae64533c 100644
        cups_thread_t t = cupsThreadCreate((cups_thread_func_t)serverProcessJob, job);
  
        if (t)
-@@ -117,6 +129,8 @@ serverCheckJobs(server_printer_t *printer)	/* I - Printer */
+@@ -117,6 +129,8 @@
  
          job->state     = IPP_JSTATE_ABORTED;
  	job->completed = time(NULL);
