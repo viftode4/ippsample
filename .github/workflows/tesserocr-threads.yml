@@ -1,0 +1,38 @@
+name: tesserocr-threads
+on:
+  push:
+    branches: [tesserocr-threads]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  asan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tesseract and python deps
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libtesseract-dev libleptonica-dev tesseract-ocr-eng python3-dev python3-pil
+          python3 -m pip install --break-system-packages -q cython cysignals setuptools pillow
+      - name: Build tesserocr with ASan
+        run: |
+          export CFLAGS="-fsanitize=address -fno-omit-frame-pointer -g"
+          export LDFLAGS="-fsanitize=address"
+          python3 -m pip install --break-system-packages -v --no-build-isolation --no-binary tesserocr tesserocr 2>&1 | tail -5 || true
+          python3 -c "import tesserocr; print('tesserocr', tesserocr.__file__)"
+      - name: Run per-thread stress under ASan
+        run: |
+          export ASAN_OPTIONS=detect_leaks=0:halt_on_error=0
+          export LD_PRELOAD="$(gcc -print-file-name=libasan.so)"
+          set +e
+          python3 stress.py 8 40 > stress.log 2>&1
+          echo "exit=$?" >> stress.log
+          echo "asan_reports=$(grep -c 'ERROR: AddressSanitizer' stress.log)"
+          grep -E 'RESULT|exit=|asan_reports' stress.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tesserocr-threads-asan
+          path: stress.log
