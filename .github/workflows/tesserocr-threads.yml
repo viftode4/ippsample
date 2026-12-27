@@ -21,11 +21,14 @@ jobs:
           export CFLAGS="-fsanitize=address -fno-omit-frame-pointer -g"
           export LDFLAGS="-fsanitize=address"
           python3 -m pip install --break-system-packages -v --no-build-isolation --no-binary tesserocr tesserocr 2>&1 | tail -5 || true
+          export ASAN_OPTIONS=detect_leaks=0
+          export LD_PRELOAD="$(gcc -print-file-name=libasan.so)"
           python3 -c "import tesserocr; print('tesserocr', tesserocr.__file__)"
       - name: Run per-thread stress under ASan
         run: |
           export ASAN_OPTIONS=detect_leaks=0:halt_on_error=0
           export LD_PRELOAD="$(gcc -print-file-name=libasan.so)"
+          python3 -c "import tesserocr" || { echo 'RESULT import-failed'; exit 1; }
           set +e
           python3 stress.py 8 40 > stress.log 2>&1
           echo "exit=$?" >> stress.log
