@@ -9,7 +9,10 @@ HELPER = '''cdef extern from *:
 
 
 cdef unicode _free_tess_str(char *text):
-    """Return unicode string and release a Tesseract-allocated (new[]) buffer"""
+    """Return unicode string and release a Tesseract-allocated (new[]) buffer.
+    Tesseract may return NULL (e.g. WordTruthUTF8Text with no truth); pass None through."""
+    if text == NULL:
+        return None
     try:
         return text
     finally:
