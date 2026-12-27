@@ -16,61 +16,41 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q libtesseract-dev libleptonica-dev tesseract-ocr-eng python3-dev python3-pil
           python3 -m pip install --break-system-packages -q cython cysignals setuptools pillow
-      - name: Fetch tesserocr 2.13.0 sdist and patch _free_str (free -> delete[])
+      - name: Fetch tesserocr 2.13.0 sdist and patch Tesseract-owned string frees
         run: |
           set -e
-          mkdir -p src && cd src
+          mkdir -p "$RUNNER_TEMP/src" && cd "$RUNNER_TEMP/src"
           python3 -m pip download --no-binary :all: --no-deps tesserocr==2.13.0 -d .
           tar xzf tesserocr-2.13.0.tar.gz
           cd tesserocr-2.13.0
-          python3 - <<'PY'
-          import glob
-          old_def = "cdef unicode _free_str(char *text):"
-          helper = ('cdef extern from *:\n'
-                    '    """\n'
-                    '    static void _tess_delete_str(char *p) { delete [] p; }\n'
-                    '    """\n'
-                    '    void _tess_delete_str(char *p)\n\n')
-          done = []
-          for f in glob.glob('tesserocr/*.pyx'):
-              s = open(f).read()
-              i = s.find(old_def)
-              if i < 0:
-                  continue
-              j = s.find("        free(text)", i)
-              assert j > 0, "free(text) not found in _free_str"
-              s = s[:j] + "        _tess_delete_str(text)" + s[j + len("        free(text)"):]
-              s = s[:i] + helper + s[i:]
-              open(f, 'w').write(s)
-              done.append(f)
-          assert done, "no _free_str found"
-          print('patched', done)
-          PY
-          grep -n "_tess_delete_str" tesserocr/*.pyx
+          python3 -I "$GITHUB_WORKSPACE/ci/patch_free_tess_str.py"
+          grep -c "_free_tess_str(text)" tesserocr/tesserocr.templ.pyx
       - name: Build patched tesserocr with ASan
         run: |
           set -e
-          cd src/tesserocr-2.13.0
+          cd "$RUNNER_TEMP/src/tesserocr-2.13.0"
           export CFLAGS="-fsanitize=address -fno-omit-frame-pointer -g"
           export LDFLAGS="-fsanitize=address"
-          python3 -m pip install --break-system-packages -v --no-build-isolation . 2>&1 | tail -5
-          export ASAN_OPTIONS=detect_leaks=0
-          export LD_PRELOAD="$(gcc -print-file-name=libasan.so)"
-          cd /
-          python3 -c "import tesserocr; print('tesserocr', tesserocr.__file__)" || { echo 'RESULT import-failed'; exit 1; }
-      - name: Run per-thread stress under ASan
+          python3 -m pip install --break-system-packages -v --no-build-isolation . 2>&1 | tail -3
+      - name: Run all Tesseract-owned paths and per-thread stress under ASan
         run: |
           export ASAN_OPTIONS=detect_leaks=0:halt_on_error=0
           export LD_PRELOAD="$(gcc -print-file-name=libasan.so)"
-          cp stress.py /tmp/stress.py
-          cd /tmp
+          cd "$RUNNER_TEMP"
           set +e
-          python3 stress.py 8 40 > stress.log 2>&1
+          python3 -I "$GITHUB_WORKSPACE/ci/allfuncs.py" > all.log 2>&1
+          echo "allfuncs_exit=$?" >> all.log
+          python3 -I "$GITHUB_WORKSPACE/stress.py" 8 40 > stress.log 2>&1
           echo "exit=$?" >> stress.log
-          echo "asan_reports=$(grep -c 'ERROR: AddressSanitizer' stress.log)"
-          grep -E 'RESULT|exit=|asan_reports' stress.log
+          for f in all.log stress.log; do
+            echo "$f asan_reports=$(grep -c 'ERROR: AddressSanitizer' $f) mismatch=$(grep -c 'alloc-dealloc-mismatch' $f)"
+          done
+          cat all.log
+          grep -E 'RESULT|exit=' stress.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: tesserocr-fix-asan
-          path: /tmp/stress.log
+          path: |
+            ${{ runner.temp }}/all.log
+            ${{ runner.temp }}/stress.log
