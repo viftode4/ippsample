@@ -31,16 +31,17 @@ jobs:
           cd "$RUNNER_TEMP/src/tesserocr-2.13.0"
           export CFLAGS="-fsanitize=address -fno-omit-frame-pointer -g"
           export LDFLAGS="-fsanitize=address"
-          python3 -m pip install --break-system-packages -v --no-build-isolation . 2>&1 | tail -3
+          python3 -m pip install --break-system-packages -v --no-build-isolation . > build.log 2>&1 || { tail -40 build.log; exit 1; }; tail -3 build.log
       - name: Run all Tesseract-owned paths and per-thread stress under ASan
         run: |
           export ASAN_OPTIONS=detect_leaks=0:halt_on_error=0
           export LD_PRELOAD="$(gcc -print-file-name=libasan.so)"
           cd "$RUNNER_TEMP"
+          python3 -c "import tesserocr; print('tesserocr', tesserocr.__file__)" || { echo 'tesserocr import failed'; exit 1; }
           set +e
-          python3 -I "$GITHUB_WORKSPACE/ci/allfuncs.py" > all.log 2>&1
+          python3 "$GITHUB_WORKSPACE/ci/allfuncs.py" > all.log 2>&1
           echo "allfuncs_exit=$?" >> all.log
-          python3 -I "$GITHUB_WORKSPACE/stress.py" 8 40 > stress.log 2>&1
+          python3 "$GITHUB_WORKSPACE/stress.py" 8 40 > stress.log 2>&1
           echo "exit=$?" >> stress.log
           for f in all.log stress.log; do
             echo "$f asan_reports=$(grep -c 'ERROR: AddressSanitizer' $f) mismatch=$(grep -c 'alloc-dealloc-mismatch' $f)"
